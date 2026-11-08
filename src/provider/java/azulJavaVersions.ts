@@ -18,9 +18,8 @@ export default defineProvider({
 			java_package_type: "jre",
 		});
 
-		const versions = AzulJavaVersions.parse(
-			(await http.getCached(new URL("zulu/packages?" + versionsOptions, RUNTIMES_URL), "java-windows-versions.json")).json()
-		);
+		const jsonData = (await http.getCached(new URL("zulu/packages?" + versionsOptions, RUNTIMES_URL), "java-windows-versions.json")).json();
+		const versions = AzulJavaVersions.parse(jsonData);
 
 		const majorJavaVersions = [...new Set([...versions.map(x => x.java_version[0])])];
 		return Promise.all(majorJavaVersions.map(async version => {
