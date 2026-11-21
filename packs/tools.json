@@ -1,5 +1,5 @@
 [
-    {
+	{
         "id": "toolscreen",
         "name": "Toolscreen",
         "type": "github",
@@ -15,5 +15,22 @@
 				}
 			}
 		]
-    }
+    },
+    {
+        "id": "toolscreen_exe",
+        "name": "Toolscreen",
+        "type": "github",
+        "target": "jojoe77777/Toolscreen",
+        "format": ".exe",
+        "base": "instance",
+        "homepage": "https://github.com/jojoe77777/Toolscreen",
+        "rules": [
+			{
+				"action": "allow",
+				"os": {
+					"name": "windows"
+				}
+			}
+		]
+    },
 ]
