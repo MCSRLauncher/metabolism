@@ -140,5 +140,15 @@
 		"versions": [
 			"1.15.x"
 		]
+	},
+	{
+		"type": "github",
+		"target": "lollip0529/Preemptive-Map",
+		"name": "'Preemptive Map",
+		"authors": ["lollip0529"],
+		"description": "A practice map for stronghold navigation especially with preemptive.",
+		"versions": [
+			"1.16.x"
+		]
 	}
 ]
