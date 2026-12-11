@@ -2,7 +2,7 @@ import { defineGoal, type VersionOutput } from "#core/goal.ts";
 import { defineProvider } from "#core/provider.ts";
 import { GitHubRelease } from "#schema/githubReleaseRef.ts";
 import { SpeedrunMapIndex } from "#schema/speedrun/mapsIndex.ts";
-import rawMaps from "../../../packs/practiceMaps.json" with { type: "json" }
+import rawMaps from "../../../packs/practiceMaps.json" with { type: "json" };
 
 interface PracticeMapInfo {
 	type: string,
@@ -22,11 +22,12 @@ const providor = defineProvider({
 	async provide(http) {
 		return Promise.all(maps.map(async map => {
 			if (map.type == "github") {
+				const response = (await http.getCached(new URL(`https://api.github.com/repos/${map.target}/releases${map.targetVersion ? `/tags/${map.targetVersion}` : ""}`), `practicemap-${map.type}-${map.target.replace("/", "_")}.json`)).json()
 				const assets = GitHubRelease.parse(
-					(await http.getCached(new URL(`https://api.github.com/repos/${map.target}/releases/${map.targetVersion ? `tags/${map.targetVersion}` : "latest"}`), `practicemap-${map.type}-${map.target.replace("/", "_")}.json`)).json()
+					Array.isArray(response) ? response[0] : response
 				).assets;
 
-				const targetZip = assets.find(a => a.content_type == "application/x-zip-compressed" && (!map.regex || new RegExp(map.regex).test(a.name)));
+				const targetZip = assets.find(a => (a.content_type == "application/x-zip-compressed" || a.content_type == "application/zip") && (!map.regex || new RegExp(map.regex).test(a.name)));
 				if (!targetZip) return null;
 
 				return {
