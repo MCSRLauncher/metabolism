@@ -94,8 +94,12 @@ function processLWJGL(lib: PistonLibrary, requires: VersionFileDependency[], tra
 		const uid = lwjgl3 ? "org.lwjgl3" : "org.lwjgl";
 		const existing = requires.find(x => x.uid === uid);
 
+		let version = lib.name.version;
+
 		if (existing) {
-			if (existing.suggests !== lib.name.version)
+			if (existing.suggests?.startsWith("3.4.3-mojang-2.15.0") || existing.suggests?.startsWith("3.4.1-mojang-2.15.0"))
+				version = existing.suggests
+			else if (existing.suggests !== lib.name.version)
 				throw new Error(`Multiple versions of LWJGL specified! (both '${existing.suggests}' and '${lib.name.version}' present)`);
 			else
 				return true;
@@ -104,7 +108,7 @@ function processLWJGL(lib: PistonLibrary, requires: VersionFileDependency[], tra
 		if (lwjgl3)
 			traits.push(VersionFileTrait.UseFirstThreadOnMacOS);
 
-		requires.push({ uid, suggests: lib.name.version });
+		requires.push({ uid, suggests: version });
 		return true;
 	}
 
