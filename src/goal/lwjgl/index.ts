@@ -9,7 +9,7 @@ import type { VersionFileArtifact, VersionFileDependency, VersionFileLibrary, Ve
 import { MavenArtifactRef } from "#schema/mavenArtifactRef.ts";
 import { PistonRule, PistonVersion } from "#schema/pistonMeta/pistonVersion.ts";
 import { deepEquals } from "bun";
-import { omit } from "es-toolkit";
+import { groupBy } from "es-toolkit";
 import { isEmpty } from "es-toolkit/compat";
 
 const logger = moduleLogger();
@@ -45,10 +45,14 @@ interface LWJGLVersion {
 
 export type ArtifactWithClassifier = VersionFileArtifact & { classifier: string; };
 
+interface NamedArtifact {
+	artifact: VersionFileArtifact;
+	name: MavenArtifactRef;
+}
+
 interface LWJGLModule {
-	baseName: MavenArtifactRef;
-	javaCode?: VersionFileArtifact;
-	nativeCode: Map<VersionFilePlatform, ArtifactWithClassifier>;
+	javaCode?: NamedArtifact;
+	nativeCode: Map<VersionFilePlatform, NamedArtifact>;
 	rules?: Array<PistonRule>;
 }
 
@@ -60,10 +64,14 @@ function generate(data: PistonVersion[], conflictUIDs: string[], filter: Version
 		for (const lib of gameVersion.libraries) {
 			let target: Map<string, LWJGLModule>;
 
+			// NOTE: in case Mojang is using some modified builds and adding a suffix to the version,
+			// we remove the suffix for the key to avoid it being considered a distinct version of LWJGL
+			const key = lib.name.version.split("-", 1)[0]!;
+
 			if (filter(lib.name)) {
 				const version = setIfAbsent(
 					versions,
-					lib.name.version,
+					key,
 					{ modules: new Map, used: false, firstSeen: new Date("") }
 				);
 
@@ -80,7 +88,7 @@ function generate(data: PistonVersion[], conflictUIDs: string[], filter: Version
 			const module = setIfAbsent(
 				target,
 				lib.name.format(["group", "artifact"]), // org.lwjgl:lwjgl-thing
-				{ baseName: lib.name.withoutClassifier(), nativeCode: new Map, rules: lib.rules }
+				{ nativeCode: new Map, rules: lib.rules }
 			);
             if (lib.rules && module.rules && !deepEquals(lib.rules, module.rules)) module.rules = undefined;
 
@@ -92,13 +100,13 @@ function generate(data: PistonVersion[], conflictUIDs: string[], filter: Version
 					const platform = mapClassifier(classifier);
 
 					if (platform)
-						setIfAbsent(module.nativeCode, platform, { ...artifact, classifier });
+						setIfAbsent(module.nativeCode, platform, { artifact, name: lib.name });
 					else
 						logger.warn(`Could not determine platform from LWJGL classifier: '${lib.name.classifier}'`);
 
 					continue;
-				} else
-					module.javaCode = artifact;
+				} else if (!module.javaCode)
+					module.javaCode = { artifact, name: lib.name };
 			}
 
 			const classifierLookup = lib.downloads?.classifiers;
@@ -113,7 +121,7 @@ function generate(data: PistonVersion[], conflictUIDs: string[], filter: Version
 					setIfAbsent(
 						module.nativeCode,
 						platform as keyof typeof lib.natives,
-						{ ...artifact, classifier }
+						{ artifact, name: MavenArtifactRef.parse(lib.name.format(["group", "artifact", "version"]) + ":" + classifier) }
 					);
 				}
 
@@ -155,20 +163,30 @@ function transformModuleMerged(module: LWJGLModule): VersionFileLibrary[] {
 	const result: VersionFileLibrary[] = [];
 
 	if (module.javaCode !== undefined)
-		result.push({ name: module.baseName.value, downloads: { artifact: module.javaCode }, rules: module.rules });
+		result.push({ name: module.javaCode.name.value, downloads: { artifact: module.javaCode.artifact }, rules: module.rules });
 
 	if (!isEmpty(module.nativeCode)) {
-		const classifiers = Object.fromEntries(
-			module.nativeCode.values()
-				.map(artifact => [artifact.classifier, omit(artifact, ["classifier"])])
+		const byBaseName = groupBy(
+			[...module.nativeCode.entries()],
+			([_, native]) =>
+				native.name.format(["group", "artifact", "version"]),
 		);
 
-		const natives = Object.fromEntries(
-			module.nativeCode.entries()
-				.map(([platform, artifact]) => [platform, artifact.classifier])
-		);
+		for (const [baseName, entries] of Object.entries(byBaseName)) {
+			const classifiers = Object.fromEntries(
+				entries.map(([_, artifact]) => [
+					artifact.name.classifier,
+					artifact.artifact,
+				]),
+			);
 
-		result.push({ name: module.baseName.value, downloads: { classifiers }, natives, rules: module.rules });
+			const natives = Object.fromEntries(
+				entries.map(([platform, artifact]) => [platform, artifact.name.classifier])
+			);
+
+			result.push({ name: baseName, downloads: { classifiers }, natives, rules: module.rules });
+
+		}
 	}
 
 	return result;
@@ -178,12 +196,12 @@ function transformModuleSplit(module: LWJGLModule): VersionFileLibrary[] {
 	const result: VersionFileLibrary[] = [];
 
 	if (module.javaCode !== undefined)
-		result.push({ name: module.baseName.value, downloads: { artifact: module.javaCode } });
+		result.push({ name: module.javaCode.name.value, downloads: { artifact: module.javaCode.artifact } });
 
 	for (const [platform, artifact] of module.nativeCode) {
 		result.push({
-			name: module.baseName.format(["group", "artifact"]) + "-" + artifact.classifier + ":" + module.baseName.version, // workaround
-			downloads: { artifact: omit(artifact, ["classifier"]) },
+			name: artifact.name.value,
+			downloads: { artifact: artifact.artifact },
 			rules: [{
 				action: "allow",
 				os: { name: platform }
